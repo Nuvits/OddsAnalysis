@@ -1,6 +1,7 @@
 name: Publish reels
 
-# Comment "/publish" (all matches) or "/publish 1 2" (only those) on a "daily-reels" issue to post the reels:
+# Comment "/publish" (all matches) or "/publish 1 2" (only those) on a "daily-reels" issue to post the reels
+# ("/publish check" only tests the keys):
 # English → Instagram @oddsmemory + YouTube Odds Memory, Turkish → Instagram @oranhafizasi + YouTube Oran Hafızası.
 # Only the repository owner's comments count. Posts that already succeeded (marked in earlier result comments) are
 # never posted twice. Secrets: META_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, YT_REFRESH_EN, YT_REFRESH_TR
@@ -43,8 +44,12 @@ jobs:
           TAG=$(printf '%s' "$ISSUE_BODY" | grep -o 'daily-reels:[A-Za-z0-9._-]*' | head -1 | cut -d: -f2)
           [ -n "$TAG" ] || { echo "No release marker in the issue"; exit 1; }
           gh release download "$TAG" --dir out
-          # pick ids from "/publish 1 2"
-          echo "ids=$(printf '%s' "$COMMENT" | head -1 | sed 's#^/publish##' | tr -cs '0-9' ' ')" >> "$GITHUB_OUTPUT"
+          # pick ids from "/publish 1 2"; "/publish check" only tests the keys
+          FIRST=$(printf '%s' "$COMMENT" | head -1)
+          case "$FIRST" in
+            "/publish check"*) echo "ids=--check" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ids=$(printf '%s' "$FIRST" | sed 's#^/publish##' | tr -cs '0-9' ' ')" >> "$GITHUB_OUTPUT" ;;
+          esac
           # posts already done, from the markers of earlier result comments
           echo "done=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate --jq '.[].body' | grep -o 'published:[0-9]*:[a-z]*:[a-z]*' | cut -d: -f2- | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
