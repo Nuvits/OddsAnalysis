@@ -28,7 +28,7 @@ if (!picks.length) {
     'To post one yourself, open it on [the site](https://nuvits.github.io/OddsAnalysis/) and use the reel button.',
     '',
   ];
-  if (!day.fixtures.length) out.push('No fixtures with bwin odds today.');
+  if (!day.fixtures.length) out.push(day.leadHours ? `No fixtures with bwin odds that kick off ${day.leadHours} or more hours after the run.` : 'No fixtures with bwin odds today.');
   else {
     out.push(`**Today's fixtures** (${day.fixtures.length}):`, '',
       '| Time (UK) | League | Match | bwin 1 / X / 2 | Similar matches | Strongest outcome |', '|---|---|---|---|---|---|');
