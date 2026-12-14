@@ -11,8 +11,13 @@ const picks = JSON.parse(fs.readFileSync(path.join(dir, 'picks.json'), 'utf8'));
 const url = (f) => `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(f)}`;
 const LANG = { en: 'English → @oddsmemory / Odds Memory', tr: 'Turkish → @oranhafizasi / Oran Hafızası' };
 
+// Mentioning the repository owner makes GitHub notify them (email / mobile app) whatever their watch setting is.
+const owner = repo.split('/')[0];
+
 const out = [
   `<!-- daily-reels:${tag} -->`,
+  `@${owner} – today's reels are ready for approval.`,
+  '',
   `**${picks.length} match${picks.length === 1 ? '' : 'es'} picked** (at least 30 similar matches and an outcome above 75 %).`,
   '',
   'Watch the videos, then comment:',

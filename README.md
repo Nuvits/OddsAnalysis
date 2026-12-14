@@ -141,7 +141,8 @@ Semi-automatic: GitHub makes the videos every morning, you approve them with one
    Their English and Turkish reels are rendered, each with a cover picture of the odds screen (teams, bwin odds,
    number of similar matches; frame `COVER_FRAME` in [`reelrender.js`](reelrender.js)), and an issue
    **"Daily reels: <day>"** (label `daily-reels`) is opened with the videos, the Instagram captions and the YouTube
-   titles. The cover becomes the YouTube thumbnail (custom thumbnails need a phone-verified channel) and the Instagram
+   titles. The issue mentions the repository owner, so GitHub notifies them (email / mobile app) every morning; no
+   issue is opened on a day without a qualifying match. The cover becomes the YouTube thumbnail (custom thumbnails need a phone-verified channel) and the Instagram
    Reels cover is set to the same moment of the video.
 2. Watch them and comment **`/publish`** on that issue (or `/publish 1` for only the first match;
    `/publish check` only tests the keys and posts nothing).
