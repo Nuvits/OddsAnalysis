@@ -26,7 +26,18 @@ async function json(res, what) {
 }
 
 // ---------- Instagram (Instagram API with Facebook Login, resumable upload: no public video URL needed) ----------
-async function instagram(igUser, token, file, caption) {
+// Meta's upload server sometimes answers "ProcessingFailedError" for a valid video; a fresh container usually works.
+async function instagram(igUser, token, file, caption, attempts = 3) {
+  for (let i = 1; ; i++) {
+    try { return await instagramOnce(igUser, token, file, caption); } catch (e) {
+      if (i >= attempts || / publish: /.test(' ' + e.message)) throw e; // never retry after the publish call itself
+      console.error(`Instagram attempt ${i} failed (${e.message.slice(0, 120)}), retrying…`);
+      await sleep(20000);
+    }
+  }
+}
+
+async function instagramOnce(igUser, token, file, caption) {
   const size = fs.statSync(file).size;
   const form = (o) => new URLSearchParams({ ...o, access_token: token });
   const c = await json(await fetch(`${GRAPH}/${igUser}/media`, { method: 'POST', body: form({ media_type: 'REELS', upload_type: 'resumable', caption, share_to_feed: 'true' }) }), 'create container');
