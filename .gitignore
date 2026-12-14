@@ -16,3 +16,7 @@ reels/node_modules/
 # Background music (licensed tracks must not be redistributed as files) and logo originals
 music/
 PP/
+
+# Daily reel runs (local tests) and downloaded Google OAuth client files
+out/
+client_secret*.json

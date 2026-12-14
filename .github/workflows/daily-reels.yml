@@ -1,0 +1,104 @@
+name: Daily reels
+
+# Every morning: refresh the data, pick today's strongest matches (autopost/pick.js: at least 30 similar matches and an
+# outcome above 75 %), render the English and Turkish reels and open an approval issue labelled "daily-reels" with the
+# videos and the post texts. Nothing is posted here: commenting "/publish" on that issue starts "Publish reels".
+on:
+  schedule:
+    - cron: '0 8 * * *'   # 08:00 UTC; only matches kicking off at least 3 hours later are picked
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Fixture day (YYYY-MM-DD, default today)'
+        required: false
+      max:
+        description: 'How many matches'
+        required: false
+        default: '2'
+      lead:
+        description: 'Minimum hours before kick-off'
+        required: false
+        default: '3'
+
+permissions:
+  contents: write   # the release that holds the videos
+  issues: write     # the approval issue
+
+concurrency:
+  group: daily-reels
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MUSIC_KEY: ${{ secrets.MUSIC_DEPLOY_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # The data of the "Update data and publish" workflow, so only the current season is downloaded
+      - name: Restore data
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: bwin-data-${{ github.run_id }}
+          restore-keys: bwin-data-
+
+      - name: Update results and upcoming fixtures
+        run: node server.js --update
+        env:
+          ODDS_DATA_DIR: data
+          ODDS_STANDALONE: ${{ runner.temp }}/page.html
+
+      - name: Pick matches
+        id: pick
+        env:
+          MAX: ${{ inputs.max || vars.REELS_PER_DAY || '2' }}
+          LEAD: ${{ inputs.lead || '3' }}
+          DAY: ${{ inputs.date }}
+        run: |
+          node autopost/pick.js --out out --max "$MAX" --lead "$LEAD" ${DAY:+--date "$DAY"}
+          echo "count=$(node -e "console.log(require('./out/picks.json').length)")" >> "$GITHUB_OUTPUT"
+
+      - name: Get the background music
+        if: steps.pick.outputs.count != '0' && env.MUSIC_KEY != ''
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/odds-memory-music
+          ssh-key: ${{ env.MUSIC_KEY }}
+          path: music
+          persist-credentials: false
+
+      - name: Cache the video engine
+        if: steps.pick.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.odds-analysis/reels-engine/node_modules
+          key: reels-engine-${{ runner.os }}-${{ hashFiles('reels/package.json') }}
+
+      - name: Render the reels
+        if: steps.pick.outputs.count != '0'
+        run: node autopost/render.js out
+
+      - name: Release and approval issue
+        if: steps.pick.outputs.count != '0'
+        run: |
+          DAY=$(node -e "console.log(require('./out/picks.json')[0].date)")
+          TAG="daily-$DAY-$GITHUB_RUN_ID"
+          gh release create "$TAG" out/*.mp4 out/picks.json --title "Daily reels $DAY" \
+            --notes "Reels picked automatically for $DAY. Approve them in the daily-reels issue."
+          gh label create daily-reels --color 1f8a5b --description "Reels waiting for /publish" --force
+          node autopost/issue.js out "$TAG" "$GITHUB_REPOSITORY" > issue.md
+          gh issue create --title "Daily reels: $DAY" --label daily-reels --body-file issue.md
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f out/picks.json ]; then
+            node -e "const p=require('./out/picks.json'); console.log(p.length ? p.map(x=>'- '+x.home+' – '+x.away+' ('+x.date+' '+x.time+', n='+x.n+')').join('\n') : 'No match qualified today.')" >> "$GITHUB_STEP_SUMMARY"
+          fi

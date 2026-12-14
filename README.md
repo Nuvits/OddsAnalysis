@@ -129,6 +129,34 @@ Without them the workflow still works and the videos are silent.
 - Remotion is free for individuals and small companies; larger companies need a
   [company license](https://www.remotion.dev/license).
 
+## Daily reels and posting
+
+Semi-automatic: GitHub makes the videos every morning, you approve them with one comment.
+
+1. **[`Daily reels`](.github/workflows/daily-reels.yml)** runs at 08:00 UTC (or by hand: *Actions → Daily reels → Run
+   workflow*, with an optional day, number of matches and lead time). It refreshes the data and
+   [`autopost/pick.js`](autopost/pick.js) checks the day's fixtures with the page's own analysis (±0.05 on all three
+   bwin odds, all dates and leagues). A match qualifies with at least 30 similar matches and an outcome above 75 %;
+   the strongest ones (default 2, repository variable `REELS_PER_DAY`) that kick off at least 3 hours later are picked.
+   Their English and Turkish reels are rendered and an issue **"Daily reels: <day>"** (label `daily-reels`) is opened
+   with the videos, the Instagram captions and the YouTube titles.
+2. Watch them and comment **`/publish`** on that issue (or `/publish 1` for only the first match).
+   **[`Publish reels`](.github/workflows/publish-reels.yml)** ([`autopost/publish.js`](autopost/publish.js)) posts the
+   English reel to Instagram @oddsmemory and YouTube *Odds Memory*, the Turkish one to @oranhafizasi and *Oran Hafızası*
+   (accounts in [`autopost/accounts.json`](autopost/accounts.json)), and replies with the links. Only the owner's
+   comments count, and a post that already succeeded is never repeated.
+
+Repository secrets (*Settings → Secrets and variables → Actions*); a platform without them is skipped:
+
+| Secret | Where it comes from |
+|---|---|
+| `META_TOKEN` | Meta Business Suite → business portfolio *Odds Memory* → System users → *odds-memory-publisher* → Generate token (app *Odds Memory Publisher*, never expires, permissions `instagram_basic`, `instagram_content_publish`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud project *odds-memory-publisher* → Google Auth Platform → Clients → *Desktop app* client |
+| `YT_REFRESH_EN`, `YT_REFRESH_TR` | On your computer: `node autopost/youtube-auth.js <downloaded client file> en` (then `tr`); choose the matching channel. The token is saved to `~/.odds-analysis/secrets/` |
+
+Until Google approves the project in the YouTube API audit, videos uploaded through the API are set to private;
+make them public in YouTube Studio.
+
 ## Files
 
 | File | Purpose |
@@ -141,6 +169,8 @@ Without them the workflow still works and the videos are silent.
 | `reelrender.js` | Validates reel data and renders the video (used by the local server and the workflow) |
 | `.github/workflows/pages.yml` | Scheduled update and GitHub Pages deployment |
 | `.github/workflows/reel.yml` | Renders the reels when the owner opens a `Reel:` issue |
+| `autopost/` | Daily match picker, reel rendering, approval issue, Instagram/YouTube publisher and the YouTube sign-in helper |
+| `.github/workflows/daily-reels.yml`, `publish-reels.yml` | Daily reels with an approval issue, and posting on `/publish` |
 | `music/` | Background music for the videos (local only, not in the repository) |
 
 ## Disclaimer
