@@ -90,7 +90,7 @@ jobs:
         run: |
           DAY=$(node -e "console.log(require('./out/picks.json')[0].date)")
           TAG="daily-$DAY-$GITHUB_RUN_ID"
-          gh release create "$TAG" out/*.mp4 out/picks.json --title "Daily reels $DAY" \
+          gh release create "$TAG" out/*.mp4 out/*.jpg out/picks.json --title "Daily reels $DAY" \
             --notes "Reels picked automatically for $DAY. Approve them in the daily-reels issue."
           gh label create daily-reels --color 1f8a5b --description "Reels waiting for /publish" --force
           node autopost/issue.js out "$TAG" "$GITHUB_REPOSITORY" > issue.md

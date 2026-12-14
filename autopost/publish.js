@@ -14,6 +14,8 @@
 const fs = require('fs');
 const path = require('path');
 
+const { COVER_MS } = require('../reelrender.js'); // cover moment: the odds scene (same frame as the .jpg covers)
+
 const GRAPH = 'https://graph.facebook.com/v25.0';
 const accounts = JSON.parse(fs.readFileSync(path.join(__dirname, 'accounts.json'), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,7 +42,7 @@ async function instagram(igUser, token, file, caption, attempts = 3) {
 async function instagramOnce(igUser, token, file, caption) {
   const size = fs.statSync(file).size;
   const form = (o) => new URLSearchParams({ ...o, access_token: token });
-  const c = await json(await fetch(`${GRAPH}/${igUser}/media`, { method: 'POST', body: form({ media_type: 'REELS', upload_type: 'resumable', caption, share_to_feed: 'true' }) }), 'create container');
+  const c = await json(await fetch(`${GRAPH}/${igUser}/media`, { method: 'POST', body: form({ media_type: 'REELS', upload_type: 'resumable', caption, share_to_feed: 'true', thumb_offset: String(COVER_MS) }) }), 'create container');
   await json(await fetch(c.uri || `https://rupload.facebook.com/ig-api-upload/v25.0/${c.id}`, {
     method: 'POST', headers: { Authorization: `OAuth ${token}`, offset: '0', file_size: String(size) }, body: fs.readFileSync(file),
   }), 'upload video');
@@ -66,7 +68,18 @@ async function youtubeToken(refresh) {
   return t.access_token;
 }
 
-async function youtube(refresh, file, lang, title, description) {
+// Custom thumbnail; YouTube only allows it on channels with verified "intermediate features" (phone verification)
+async function youtubeThumbnail(token, videoId, cover) {
+  if (!cover || !fs.existsSync(cover)) return 'no cover picture';
+  const res = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}&uploadType=media`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(cover),
+  });
+  if (res.ok) return 'set';
+  const body = await res.text();
+  return `not set (HTTP ${res.status}${/verif|forbidden|permission/i.test(body) ? ': verify the channel with a phone number in YouTube Studio → Settings → Channel → Feature eligibility' : ''})`;
+}
+
+async function youtube(refresh, file, lang, title, description, cover) {
   const token = await youtubeToken(refresh);
   const size = fs.statSync(file).size;
   const init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
@@ -79,7 +92,9 @@ async function youtube(refresh, file, lang, title, description) {
   });
   if (!init.ok) await json(init, 'start upload');
   const v = await json(await fetch(init.headers.get('location'), { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: fs.readFileSync(file) }), 'upload video');
-  return { id: v.id, link: `https://youtu.be/${v.id}`, privacy: v.status && v.status.privacyStatus };
+  let thumbnail;
+  try { thumbnail = await youtubeThumbnail(token, v.id, cover); } catch (e) { thumbnail = 'not set (' + e.message + ')'; }
+  return { id: v.id, link: `https://youtu.be/${v.id}`, privacy: v.status && v.status.privacyStatus, thumbnail };
 }
 
 // "/publish check": only confirms that every configured key reaches the right account; posts nothing.
@@ -128,7 +143,7 @@ async function main(dir, ids) {
       const t = p.texts[lang], a = accounts[lang];
       const jobs = [
         ['instagram', `@${a.instagram.username}`, meta ? () => instagram(a.instagram.id, meta, file, t.caption) : null],
-        ['youtube', a.youtube.handle, google && process.env[a.youtube.secret] ? () => youtube(process.env[a.youtube.secret], file, lang, t.ytTitle, t.ytDescription) : null],
+        ['youtube', a.youtube.handle, google && process.env[a.youtube.secret] ? () => youtube(process.env[a.youtube.secret], file, lang, t.ytTitle, t.ytDescription, p.covers && p.covers[lang] && path.join(dir, p.covers[lang])) : null],
       ];
       for (const [platform, where, run] of jobs) {
         const key = `${p.id}:${platform}:${lang}`;
@@ -146,7 +161,7 @@ async function main(dir, ids) {
   fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(results, null, 1));
   const lines = ['**Publishing results**', ''];
   for (const r of results) {
-    const extra = r.status === 'posted' ? ` – ${r.link || r.id}${r.platform === 'youtube' && r.privacy && r.privacy !== 'public' ? ` (YouTube set it to **${r.privacy}** until the API audit is approved)` : ''}` : r.error ? ` – ${r.error}` : '';
+    const extra = r.status === 'posted' ? ` – ${r.link || r.id}${r.platform === 'youtube' && r.privacy && r.privacy !== 'public' ? ` (YouTube set it to **${r.privacy}** until the API audit is approved)` : ''}${r.thumbnail && r.thumbnail !== 'set' ? ` · thumbnail ${r.thumbnail}` : ''}` : r.error ? ` – ${r.error}` : '';
     lines.push(`- ${r.pick}. ${r.match} · ${r.platform} ${r.where}: ${r.status}${extra}`);
   }
   lines.push('', ...results.filter((r) => r.status === 'posted').map((r) => `<!-- published:${r.key} -->`));

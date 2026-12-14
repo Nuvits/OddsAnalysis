@@ -143,6 +143,26 @@ async function renderReel(rawProps, outFile, onProgress = () => {}) {
   return outFile;
 }
 
+// Cover picture: the odds scene (teams, bwin odds, number of similar matches) once its counter has finished.
+// The odds scene starts at frame 90 and counts up until frame 120 of the scene (SCENES and OddsScene in
+// reels/src/Reel.jsx): frame 215 = 7.17 s. Used as the YouTube thumbnail and as the Instagram Reels cover.
+const COVER_FRAME = 215;
+const COVER_MS = Math.round((COVER_FRAME / 30) * 1000);
+
+// Renders the cover frame of a reel as a JPEG (1080×1920).
+async function renderCover(rawProps, outFile) {
+  const props = validateProps(rawProps);
+  await ensureEngine(() => {});
+  const full = { ...props, brand: loadBrand(props.lang), music: null };
+  fs.writeFileSync(path.join(ENGINE, 'props.json'), JSON.stringify(full));
+  fs.mkdirSync(path.join(ENGINE, 'out'), { recursive: true });
+  const tmpOut = path.join('out', 'cover.jpg');
+  await run('npx', ['remotion', 'still', 'src/index.jsx', 'Reel', tmpOut, '--props=props.json', `--frame=${COVER_FRAME}`, '--image-format=jpeg', '--jpeg-quality=88'], ENGINE);
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.copyFileSync(path.join(ENGINE, tmpOut), outFile);
+  return outFile;
+}
+
 // Renders every reel of a request into outDir. onProgress also receives { step, steps, lang }.
 async function renderReels(raw, outDir, onProgress = () => {}) {
   const list = validateRequest(raw);
@@ -155,7 +175,7 @@ async function renderReels(raw, outDir, onProgress = () => {}) {
   return files;
 }
 
-module.exports = { renderReel, renderReels, validateProps, validateRequest, fileNameFor, ENGINE };
+module.exports = { renderReel, renderReels, renderCover, COVER_FRAME, COVER_MS, validateProps, validateRequest, fileNameFor, ENGINE };
 
 if (require.main === module) {
   const [propsFile, outDir] = process.argv.slice(2);
