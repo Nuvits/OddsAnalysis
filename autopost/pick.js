@@ -95,10 +95,10 @@ function implied(target) {
   return inv.map((x) => x / s);
 }
 
-const isHot = (p, n) => n >= MIN_MATCHES && p > HOT;
-
-// Outcomes above 75 % with labels in one language (like outcomes() in public/app.js)
-function hotOutcomes(st, lang) {
+// Outcomes above minP (default 75 %) with labels in one language (like outcomes() in public/app.js).
+// minP 0 lists every outcome, strongest first (used for the day overview).
+function hotOutcomes(st, lang, minP = HOT) {
+  const isHot = (p, n) => n >= MIN_MATCHES && p > minP;
   const t = L[lang], X = t.draw, list = [];
   const dl = (k) => k.split('/').map((x) => (x === '0' ? X : x)).join('/');
   const add = (title, n, rows) => { for (const [pick, cnt] of rows) if (isHot(cnt / n, n)) list.push({ title, pick: String(pick), p: cnt / n }); };
@@ -190,10 +190,13 @@ function pick({ data, date, days = 1, max = 2, leadHours = 0, now = Date.now() }
   const end = new Date(Date.parse(start) + days * 86400000).toISOString().slice(0, 10);
   const fixtures = (db.fixtures || []).filter((f) => f.date >= start && f.date < end && f.o1 > 1 && f.o0 > 1 && f.o2 > 1
     && kickoffUtc(f.date, f.time) - now >= leadHours * 3600000);
-  const candidates = [];
+  const candidates = [], day = [];
   for (const f of fixtures) {
     const target = [f.o1, f.o0, f.o2];
     const st = computeStats(findMatches(db.matches, target));
+    const top = hotOutcomes(st, 'en', 0)[0];
+    day.push({ league: LEAGUES.en[f.lg] || f.lg, date: f.date, time: f.time, home: f.home, away: f.away, odds: target, n: st.n,
+      best: top ? { title: top.title, pick: top.pick, p: top.p } : null });
     if (st.n < MIN_MATCHES) continue;
     const hot = hotOutcomes(st, 'en');
     if (!hot.length) continue;
@@ -207,7 +210,8 @@ function pick({ data, date, days = 1, max = 2, leadHours = 0, now = Date.now() }
       reels, texts: { en: postTexts('en', reels[0]), tr: postTexts('tr', reels[1]) },
     };
   });
-  return { start, end, fixtures: fixtures.length, qualified: candidates.length, picks };
+  day.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return { start, end, fixtures: fixtures.length, qualified: candidates.length, picks, day };
 }
 
 module.exports = { pick, kickoffUtc, findMatches, computeStats, hotOutcomes, reelProps, postTexts, MIN_MATCHES, HOT, TOL };
@@ -218,6 +222,8 @@ if (require.main === module) {
   const r = pick({ data: path.join(arg('data', 'data'), 'bwin.json'), date: arg('date'), days: Number(arg('days', 1)), max: Number(arg('max', 2)), leadHours: Number(arg('lead', 3)) });
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'picks.json'), JSON.stringify(r.picks, null, 1));
+  // The day's fixtures with their similar-match count and strongest outcome, for the "no match" notice
+  fs.writeFileSync(path.join(out, 'day.json'), JSON.stringify({ start: r.start, leadHours: Number(arg('lead', 3)), fixtures: r.day }, null, 1));
   console.log(`Fixtures ${r.start} … ${r.end}: ${r.fixtures}, qualifying: ${r.qualified}, picked: ${r.picks.length}`);
   for (const p of r.picks) console.log(`  ${p.id}. ${p.home} – ${p.away} (${p.league}, ${p.date} ${p.time}) n=${p.n}: ` + p.reels[0].hot.map((h) => `${h.title} ${h.pick} ${Math.round(h.p * 100)}%`).join(', '));
 }

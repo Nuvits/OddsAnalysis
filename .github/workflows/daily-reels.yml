@@ -96,6 +96,15 @@ jobs:
           node autopost/issue.js out "$TAG" "$GITHUB_REPOSITORY" > issue.md
           gh issue create --title "Daily reels: $DAY" --label daily-reels --body-file issue.md
 
+      # On a day without a qualifying match the owner still gets a notification, with the day's fixtures, so they
+      # can make a reel by hand. No label and no release: there is nothing to /publish on this issue.
+      - name: No-match notice
+        if: steps.pick.outputs.count == '0'
+        run: |
+          DAY=$(node -e "console.log(require('./out/day.json').start)")
+          node autopost/issue.js out "" "$GITHUB_REPOSITORY" > issue.md
+          gh issue create --title "Daily reels: $DAY – no match" --body-file issue.md
+
       - name: Summary
         if: always()
         run: |

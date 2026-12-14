@@ -2,6 +2,8 @@
 // Writes the approval issue (Markdown) for the rendered picks to stdout.
 // CLI: node autopost/issue.js <dir> <release-tag> <owner/repo>
 // The hidden marker <!-- daily-reels:TAG --> tells the publish workflow which release holds the videos.
+// With no picks it writes a notice instead (no marker, nothing to publish) listing the day's fixtures from day.json,
+// so the owner can make a reel by hand.
 
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +15,31 @@ const LANG = { en: 'English → @oddsmemory / Odds Memory', tr: 'Turkish → @or
 
 // Mentioning the repository owner makes GitHub notify them (email / mobile app) whatever their watch setting is.
 const owner = repo.split('/')[0];
+
+if (!picks.length) {
+  const dayFile = path.join(dir, 'day.json');
+  const day = fs.existsSync(dayFile) ? JSON.parse(fs.readFileSync(dayFile, 'utf8')) : { fixtures: [] };
+  const pct = (p) => `${(p * 100).toFixed(1)} %`; // one decimal: 74.9 % must not read as 75 %
+  const out = [
+    `@${owner} – no match qualified for today's reels, so nothing was rendered.`,
+    '',
+    'A match needs at least 30 similar matches and an outcome above 75 %' +
+      (day.leadHours ? `, and must kick off at least ${day.leadHours} hours after the run.` : '.'),
+    'To post one yourself, open it on [the site](https://nuvits.github.io/OddsAnalysis/) and use the reel button.',
+    '',
+  ];
+  if (!day.fixtures.length) out.push('No fixtures with bwin odds today.');
+  else {
+    out.push(`**Today's fixtures** (${day.fixtures.length}):`, '',
+      '| Time (UK) | League | Match | bwin 1 / X / 2 | Similar matches | Strongest outcome |', '|---|---|---|---|---|---|');
+    for (const x of day.fixtures) {
+      const best = x.best ? `${x.best.title}: ${x.best.pick} – ${pct(x.best.p)}` : (x.n < 30 ? 'under 30 matches' : '–');
+      out.push(`| ${x.time || ''} | ${x.league} | ${x.home} – ${x.away} | ${x.odds.map((v) => v.toFixed(2)).join(' / ')} | ${x.n} | ${best} |`);
+    }
+  }
+  process.stdout.write(out.join('\n') + '\n');
+  process.exit(0);
+}
 
 const out = [
   `<!-- daily-reels:${tag} -->`,
